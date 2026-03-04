@@ -74,6 +74,7 @@ interface CitySceneProps {
   flyMode?: boolean;
   ghostPreviewLogin?: string | null;
   holdRise?: boolean;
+  daytime?: number;
 }
 
 export default function CityScene({
@@ -89,6 +90,7 @@ export default function CityScene({
   flyMode,
   ghostPreviewLogin,
   holdRise,
+  daytime,
 }: CitySceneProps) {
   // Single atlas texture for all building windows (created once per theme)
   const atlasTexture = useMemo(() => createWindowAtlas(colors), [colors]);
@@ -161,6 +163,7 @@ export default function CityScene({
         introMode={introMode}
         onBuildingClick={onBuildingClick}
         holdRise={holdRise}
+        daytime={daytime}
       />
 
       {/* All labels: single instanced draw call with billboard shader */}

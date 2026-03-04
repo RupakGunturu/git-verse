@@ -27,6 +27,7 @@ export const THEME_NAMES = [
   "Sunset",
   "Neon",
   "Emerald",
+  "Daylight",
 ] as const;
 
 export interface BuildingColors {
@@ -62,6 +63,7 @@ interface CityTheme {
   waterColor: string;
   waterEmissive: string;
   dockColor: string;
+  daytime?: number; // 0=night (default), 1=full daylight
 }
 
 const THEMES: CityTheme[] = [
@@ -151,6 +153,29 @@ const THEMES: CityTheme[] = [
       accent: "#f0c060",
     },
     waterColor: "#082018", waterEmissive: "#0a3020", dockColor: "#3a2818",
+  },
+  // 4 – Daylight (Google Maps photorealistic style)
+  {
+    sky: [
+      [0, "#e8f0ff"], [0.08, "#d0e0f8"], [0.18, "#b8d4f4"], [0.30, "#a0c8f0"],
+      [0.42, "#88bce8"], [0.55, "#78b0e0"], [0.68, "#90c0e8"], [0.80, "#a8d0f0"],
+      [0.92, "#c8e0f8"], [1, "#e0ecff"],
+    ],
+    fogColor: "#c8d8e8", fogNear: 800, fogFar: 4000,
+    ambientColor: "#e8e4e0", ambientIntensity: 1.2,
+    sunColor: "#fff8e8", sunIntensity: 1.8, sunPos: [500, 400, -300],
+    fillColor: "#b0c0d8", fillIntensity: 0.6, fillPos: [-300, 200, 300],
+    hemiSky: "#b0d0f0", hemiGround: "#e0d8c8", hemiIntensity: 1.0,
+    groundColor: "#a8a8a0", grid1: "#989890", grid2: "#929288",
+    roadMarkingColor: "#f0f0e8",
+    sidewalkColor: "#c0beb8",
+    building: {
+      windowLit: ["#d0e0f0", "#b8d0e8", "#a0c0e0", "#c8d8f0", "#e0e8f8"],
+      windowOff: "#506070", face: "#b8c0c8", roof: "#909898",
+      accent: "#2080d0",
+    },
+    waterColor: "#4888b0", waterEmissive: "#2060a0", dockColor: "#8a7860",
+    daytime: 1.0,
   },
 ];
 
@@ -1083,9 +1108,16 @@ function CameraReset() {
 function Ground({ color, grid1, grid2 }: { color: string; grid1: string; grid2: string }) {
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1, 0]} receiveShadow>
         <planeGeometry args={[20000, 20000]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.06} roughness={0.7} metalness={0.2} envMapIntensity={0.4} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={0.04}
+          roughness={0.85}
+          metalness={0.05}
+          envMapIntensity={0.3}
+        />
       </mesh>
       <gridHelper args={[4000, 200, grid1, grid2]} position={[0, -0.5, 0]} />
     </group>
@@ -1204,8 +1236,8 @@ function Fountain({ position }: { position: [number, number, number] }) {
 function Sidewalk({ position, size, color }: { position: [number, number, number]; size: [number, number]; color?: string }) {
   const c = color ?? "#585860";
   return (
-    <mesh position={position} rotation={[-Math.PI / 2, 0, 0]} geometry={_dPlane} scale={[size[0], size[1], 1]}>
-      <meshStandardMaterial color={c} emissive={c} emissiveIntensity={0.2} roughness={0.85} />
+    <mesh position={position} rotation={[-Math.PI / 2, 0, 0]} geometry={_dPlane} scale={[size[0], size[1], 1]} receiveShadow>
+      <meshStandardMaterial color={c} emissive={c} emissiveIntensity={0.1} roughness={0.92} metalness={0.02} />
     </mesh>
   );
 }
@@ -1912,7 +1944,8 @@ export default function CityCanvas({ buildings, plazas, decorations, river, brid
     <Canvas
       camera={{ position: [400, 450, 600], fov: 55, near: 0.5, far: 4000 }}
       dpr={dpr}
-      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
+      shadows={!!(t.daytime)}
+      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: t.daytime ? 1.4 : 1.15 }}
       style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh" }}
     >
       {showPerf && <Stats />}
@@ -1923,7 +1956,21 @@ export default function CityCanvas({ buildings, plazas, decorations, river, brid
       <fog attach="fog" args={[t.fogColor, t.fogNear, t.fogFar]} key={`fog-${themeIndex}`} />
 
       <ambientLight intensity={t.ambientIntensity * 3} color={t.ambientColor} />
-      <directionalLight position={t.sunPos} intensity={t.sunIntensity * 3.5} color={t.sunColor} />
+      <directionalLight
+        position={t.sunPos}
+        intensity={t.sunIntensity * 3.5}
+        color={t.sunColor}
+        castShadow={!!(t.daytime)}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-1500}
+        shadow-camera-right={1500}
+        shadow-camera-top={1500}
+        shadow-camera-bottom={-1500}
+        shadow-camera-near={1}
+        shadow-camera-far={3000}
+        shadow-bias={-0.0005}
+      />
       <directionalLight position={t.fillPos} intensity={t.fillIntensity * 3} color={t.fillColor} />
       <hemisphereLight args={[t.hemiSky, t.hemiGround, t.hemiIntensity * 3.5]} key={`hemi-${themeIndex}`} />
 
@@ -2011,6 +2058,7 @@ export default function CityCanvas({ buildings, plazas, decorations, river, brid
         flyMode={flyMode}
         ghostPreviewLogin={ghostPreviewLogin}
         holdRise={holdRise}
+        daytime={t.daytime ?? 0}
       />
 
       <InstancedDecorations items={decorations} roadMarkingColor={t.roadMarkingColor} sidewalkColor={t.sidewalkColor} />

@@ -20,6 +20,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 aUvSide;
   attribute float aRise;
   attribute vec4 aTint;
+  attribute vec4 aShape; // x=shapeType, y=setbackHeight, z=taperAmount, w=cornerNotch
 
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -31,6 +32,7 @@ const vertexShader = /* glsl */ `
   varying float vInstanceId;
   varying vec4 vTint;
   varying float vHeightRatio;
+  varying float vSetbackMask;
 
   void main() {
     vUv = uv;
@@ -39,10 +41,41 @@ const vertexShader = /* glsl */ `
     vUvFront = aUvFront;
     vUvSide = aUvSide;
     vTint = aTint;
-    vHeightRatio = position.y + 0.5;
+    float rawHeight = position.y + 0.5; // 0..1 from base to top
+    vHeightRatio = rawHeight;
+    vSetbackMask = 0.0;
+
+    vec3 localPos = position;
+
+    // ── Shape deformations (per-instance architectural variety) ──
+    float shapeType = aShape.x;
+    float setbackH = aShape.y;   // normalized height where setback starts (e.g. 0.7)
+    float taper = aShape.z;      // 0..0.3 how much top narrows
+    float notch = aShape.w;      // 0..0.15 corner notch depth
+
+    // Setback: narrow the top portion of the building (stepped tower)
+    if (rawHeight > setbackH && setbackH > 0.01) {
+      float setbackAmount = 0.12 + taper * 0.5;
+      float inset = setbackAmount * smoothstep(setbackH, setbackH + 0.04, rawHeight);
+      localPos.x *= (1.0 - inset);
+      localPos.z *= (1.0 - inset);
+      vSetbackMask = inset;
+    }
+
+    // Taper: slight narrowing toward the top (pyramid-like)
+    if (taper > 0.01) {
+      float taperFactor = 1.0 - taper * rawHeight * 0.4;
+      localPos.x *= taperFactor;
+      localPos.z *= taperFactor;
+    }
+
+    // Corner notch: cut corners for L-shape / chamfered look
+    if (notch > 0.01 && localPos.x > 0.3 && localPos.z > 0.3) {
+      localPos.x -= notch * 0.5;
+      localPos.z -= notch * 0.5;
+    }
 
     // Rise animation: modulate Y position by aRise (0 = underground, 1 = full height)
-    vec3 localPos = position;
     localPos.y = localPos.y * aRise + (aRise - 1.0) * 0.5;
 
     vec4 worldPos = modelMatrix * instanceMatrix * vec4(localPos, 1.0);
@@ -69,6 +102,7 @@ const fragmentShader = /* glsl */ `
   uniform float uDimEmissive;
   uniform float uTime;
   uniform vec3 uSunDirection;
+  uniform float uDaytime; // 0=night, 1=day (controls lighting model)
 
   varying vec2 vUv;
   varying vec3 vNormal;
@@ -80,6 +114,7 @@ const fragmentShader = /* glsl */ `
   varying float vInstanceId;
   varying vec4 vTint;
   varying float vHeightRatio;
+  varying float vSetbackMask;
 
   const float PI = 3.14159265359;
 
@@ -199,41 +234,94 @@ const fragmentShader = /* glsl */ `
     vec3 specular = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
     vec3 kD = (vec3(1.0) - F) * (1.0 - metalness);
     vec3 diffuse = kD * baseColor / PI;
-    vec3 directLight = (diffuse + specular) * vec3(1.0) * 2.8 * NdotL;
+    vec3 directLight = (diffuse + specular) * vec3(1.0) * mix(2.8, 3.5, uDaytime) * NdotL;
 
     // ─── Ambient + Hemisphere ───
     float hemiFactor = dot(N, vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
-    vec3 ambient = baseColor * uFogColor * 0.7 * (0.55 + 0.45 * hemiFactor);
+    // In daytime, use brighter, more neutral ambient
+    vec3 dayAmbient = baseColor * vec3(0.7, 0.72, 0.78) * (0.65 + 0.35 * hemiFactor);
+    vec3 nightAmbient = baseColor * uFogColor * 0.7 * (0.55 + 0.45 * hemiFactor);
+    vec3 ambient = mix(nightAmbient, dayAmbient, uDaytime);
 
     // ─── Environment Reflections (Fresnel-weighted, glass-dominant) ───
     vec3 reflectDir = reflect(-V, N);
     vec3 envColor = envReflection(reflectDir);
+    // Daytime: brighter, bluer sky reflections on glass
+    vec3 dayEnvBoost = vec3(0.5, 0.6, 0.8) * uDaytime * 0.4;
+    envColor += dayEnvBoost;
     float fresnelEnv = pow(1.0 - NdotV, 2.5);
     float envStrength = mix(0.06, 0.92, isWindow);
     vec3 envContribution = envColor * envStrength * (fresnelEnv * 0.5 + 0.5);
     // Extra glass reflective sheen at grazing angles (strong curtain-wall look)
     envContribution += envColor * isWindow * fresnelEnv * 0.4;
 
-    // ─── Window Emissive Glow (animated) ───
+    // ─── Window Emissive Glow (animated, reduced in daytime) ───
     float flicker = 0.93 + 0.07 * sin(uTime * 0.6 + vInstanceId * 2.1);
     float flicker2 = 0.96 + 0.04 * sin(uTime * 1.1 + vInstanceId * 0.9 + 2.5);
-    vec3 windowGlow = wallSample * 2.2 * isWindow * flicker * flicker2;
+    float nightGlowMult = mix(2.2, 0.3, uDaytime); // Windows barely glow during day
+    vec3 windowGlow = wallSample * nightGlowMult * isWindow * flicker * flicker2;
 
     // ─── Combine ───
     vec3 color = directLight + ambient + envContribution + windowGlow;
 
-    // ─── Ambient Occlusion (base darkening) ───
-    float ao = smoothstep(0.0, 0.12, vHeightRatio);
-    ao = ao * 0.5 + 0.5;
-    color *= ao;
+    // ─── Ambient Occlusion (base darkening, stronger for realism) ───
+    float ao = smoothstep(0.0, 0.15, vHeightRatio);
+    ao = ao * 0.45 + 0.55;
+    // Contact shadow at building base (ground occlusion)
+    float groundAO = smoothstep(0.0, 0.05, vHeightRatio) * 0.3 + 0.7;
+    color *= ao * groundAO;
 
     // ─── Glass Rim Light (strong curtain-wall edge highlight) ───
     float rimLight = pow(1.0 - NdotV, 3.5) * isWindow * 0.22;
     color += vec3(rimLight) * (uFogColor * 2.0 + vec3(0.06, 0.08, 0.12));
 
-    // ─── Roof Shading ───
+    // ─── Setback Ledge Line (visible horizontal line at setback) ───
+    if (vSetbackMask > 0.005) {
+      float ledge = 1.0 - smoothstep(0.0, 0.02, vSetbackMask);
+      color = mix(color, vec3(0.5, 0.52, 0.55), ledge * 0.6 * (1.0 - isRoof));
+    }
+
+    // ─── Roof Shading (with procedural rooftop details) ───
     if (isRoof > 0.5) {
-      color = uRoofColor * 0.5 + ambient * 0.6 + specular * 0.25;
+      vec3 roofBase = uRoofColor * mix(0.5, 0.85, uDaytime) + ambient * 0.6 + specular * 0.25;
+
+      // Procedural rooftop details based on instanceId:
+      // AC unit boxes, antenna base, helipad markings, pipes
+      float rid = mod(vInstanceId, 7.0);
+      vec2 roofUV = vUv;
+
+      // AC unit cluster (small dark rectangles on roof)
+      if (rid < 3.0) {
+        float acX = step(0.6, roofUV.x) * step(roofUV.x, 0.85);
+        float acZ = step(0.15, roofUV.y) * step(roofUV.y, 0.4);
+        float acGrid = step(0.45, fract(roofUV.x * 6.0)) * step(0.45, fract(roofUV.y * 4.0));
+        float acUnit = acX * acZ * acGrid;
+        roofBase = mix(roofBase, roofBase * 0.55, acUnit * 0.8);
+      }
+
+      // Helipad circle (on some buildings)
+      if (rid > 4.5 && rid < 6.5) {
+        vec2 center = roofUV - 0.5;
+        float dist = length(center);
+        float circle = smoothstep(0.28, 0.27, dist) - smoothstep(0.26, 0.25, dist);
+        float hLine = step(abs(center.x), 0.01) * step(dist, 0.2) + step(abs(center.y), 0.01) * step(dist, 0.2);
+        roofBase = mix(roofBase, vec3(0.9, 0.9, 0.2), (circle + hLine * 0.5) * 0.7);
+      }
+
+      // Antenna base (small raised section)
+      if (rid > 2.5 && rid < 4.5) {
+        float antennaX = step(0.42, roofUV.x) * step(roofUV.x, 0.58);
+        float antennaZ = step(0.42, roofUV.y) * step(roofUV.y, 0.58);
+        roofBase = mix(roofBase, roofBase * 0.4, antennaX * antennaZ);
+      }
+
+      // Roof edge trim (parapet)
+      float edgeX = smoothstep(0.0, 0.03, roofUV.x) * smoothstep(0.0, 0.03, 1.0 - roofUV.x);
+      float edgeZ = smoothstep(0.0, 0.03, roofUV.y) * smoothstep(0.0, 0.03, 1.0 - roofUV.y);
+      float parapet = 1.0 - edgeX * edgeZ;
+      roofBase = mix(roofBase, roofBase * 1.25, parapet * 0.4);
+
+      color = roofBase;
     }
 
     // ─── Focus/Dim ───
@@ -291,6 +379,7 @@ interface InstancedBuildingsProps {
   dimOpacity?: number;
   dimEmissive?: number;
   holdRise?: boolean;
+  daytime?: number;
 }
 
 // Rise animation tracking
@@ -317,6 +406,7 @@ export default memo(function InstancedBuildings({
   dimOpacity,
   dimEmissive,
   holdRise,
+  daytime,
 }: InstancedBuildingsProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const count = buildings.length;
@@ -330,8 +420,8 @@ export default memo(function InstancedBuildings({
     return map;
   }, [buildings]);
 
-  // Shared geometry (unit box)
-  const geo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  // Shared geometry (unit box with subdivisions for shape deformation)
+  const geo = useMemo(() => new THREE.BoxGeometry(1, 1, 1, 2, 4, 2), []);
 
   // Shader material (created once, uniforms updated reactively)
   const material = useMemo(() => {
@@ -349,6 +439,7 @@ export default memo(function InstancedBuildings({
         uDimEmissive: { value: 0.5 },
         uTime: { value: 0.0 },
         uSunDirection: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
+        uDaytime: { value: 0.0 },
       },
       vertexShader,
       fragmentShader,
@@ -365,11 +456,12 @@ export default memo(function InstancedBuildings({
   }, [material, atlasTexture, colors.roof, colors.face]);
 
   // Per-instance attribute buffers
-  const { uvFrontData, uvSideData, riseData, tintData } = useMemo(() => {
+  const { uvFrontData, uvSideData, riseData, tintData, shapeData } = useMemo(() => {
     const uvF = new Float32Array(count * 4);
     const uvS = new Float32Array(count * 4);
     const rise = new Float32Array(count);
     const tint = new Float32Array(count * 4);
+    const shape = new Float32Array(count * 4);
     const _c = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
@@ -409,9 +501,31 @@ export default memo(function InstancedBuildings({
         tint[i * 4 + 2] = 0;
         tint[i * 4 + 3] = 0;
       }
+
+      // Per-instance shape variety:
+      // x = shapeType (unused, reserved), y = setbackHeight, z = taperAmount, w = cornerNotch
+      const shapeSeed = seed * 31;
+      const heightNorm = Math.min(1, b.height / 600);
+
+      // Tall buildings get setbacks more often (like real skyscrapers)
+      const hasSetback = heightNorm > 0.3 && ((shapeSeed % 3) !== 0);
+      const setbackH = hasSetback ? 0.55 + (shapeSeed % 17) / 17 * 0.3 : 0; // setback at 55-85% height
+
+      // Taper: slight narrowing at top (more common for tall buildings)
+      const hasTaper = ((shapeSeed % 5) < 2) && heightNorm > 0.2;
+      const taperAmt = hasTaper ? 0.05 + (shapeSeed % 13) / 13 * 0.2 : 0;
+
+      // Corner notch: L-shape cut (rare, adds visual variety)
+      const hasNotch = ((shapeSeed % 7) === 0) && heightNorm > 0.15;
+      const notchAmt = hasNotch ? 0.05 + (shapeSeed % 11) / 11 * 0.1 : 0;
+
+      shape[i * 4 + 0] = 0; // shapeType (reserved)
+      shape[i * 4 + 1] = setbackH;
+      shape[i * 4 + 2] = taperAmt;
+      shape[i * 4 + 3] = notchAmt;
     }
 
-    return { uvFrontData: uvF, uvSideData: uvS, riseData: rise, tintData: tint };
+    return { uvFrontData: uvF, uvSideData: uvS, riseData: rise, tintData: tint, shapeData: shape };
   }, [buildings, count]);
 
   // Rise animation state
@@ -457,11 +571,13 @@ export default memo(function InstancedBuildings({
     const riseAttr = new THREE.InstancedBufferAttribute(riseData, 1);
     riseAttr.setUsage(THREE.DynamicDrawUsage);
     const tintAttr = new THREE.InstancedBufferAttribute(tintData, 4);
+    const shapeAttr = new THREE.InstancedBufferAttribute(shapeData, 4);
 
     mesh.geometry.setAttribute("aUvFront", uvFrontAttr);
     mesh.geometry.setAttribute("aUvSide", uvSideAttr);
     mesh.geometry.setAttribute("aRise", riseAttr);
     mesh.geometry.setAttribute("aTint", tintAttr);
+    mesh.geometry.setAttribute("aShape", shapeAttr);
 
     if (hasPlayedRiseGlobal) {
       // Skip rise animation on return visits / subsequent updates
@@ -478,14 +594,23 @@ export default memo(function InstancedBuildings({
     }
 
     mesh.count = count;
-  }, [buildings, count, uvFrontData, uvSideData, riseData, tintData]);
+  }, [buildings, count, uvFrontData, uvSideData, riseData, tintData, shapeData]);
 
   // Sync fog uniforms (only when values actually change, e.g. theme switch)
   const lastFogNear = useRef(0);
   const lastFogFar = useRef(0);
+  const lastDaytime = useRef(-1);
   useFrame(({ scene, clock }) => {
     if (!material.uniforms) return;
     material.uniforms.uTime.value = clock.elapsedTime;
+
+    // Update daytime uniform
+    const dt = daytime ?? 0;
+    if (dt !== lastDaytime.current) {
+      material.uniforms.uDaytime.value = dt;
+      lastDaytime.current = dt;
+    }
+
     const fog = scene.fog as THREE.Fog | null;
     if (!fog) return;
     if (fog.near !== lastFogNear.current || fog.far !== lastFogFar.current) {

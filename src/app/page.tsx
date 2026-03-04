@@ -391,7 +391,7 @@ function HomeContent() {
     const saved = localStorage.getItem("gitcity_theme");
     if (saved !== null) {
       const n = parseInt(saved, 10);
-      if (n >= 0 && n <= 3) setThemeIndex(n);
+      if (n >= 0 && n <= 4) setThemeIndex(n);
     }
   }, []);
 
