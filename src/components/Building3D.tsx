@@ -54,6 +54,14 @@ function colorToABGR(hex: string): number {
   );
 }
 
+// Brighten an ABGR color by a factor (for window frame mullions)
+function brightenABGR(abgr: number, factor: number): number {
+  const r = Math.min(255, Math.round((abgr & 0xFF) * factor));
+  const g = Math.min(255, Math.round(((abgr >> 8) & 0xFF) * factor));
+  const b = Math.min(255, Math.round(((abgr >> 16) & 0xFF) * factor));
+  return (255 << 24) | (b << 16) | (g << 8) | r;
+}
+
 export function createWindowAtlas(colors: BuildingColors): THREE.CanvasTexture {
   const WS = 6;
   const canvas = document.createElement("canvas");
@@ -68,6 +76,9 @@ export function createWindowAtlas(colors: BuildingColors): THREE.CanvasTexture {
   const faceABGR = colorToABGR(colors.face);
   const litABGRs = colors.windowLit.map(colorToABGR);
   const offABGR = colorToABGR(colors.windowOff);
+
+  // Window frame mullion color: metallic border between glass panels
+  const frameABGR = brightenABGR(faceABGR, 2.5);
 
   // Fill background with face color
   buf32.fill(faceABGR);
@@ -85,14 +96,16 @@ export function createWindowAtlas(colors: BuildingColors): THREE.CanvasTexture {
       const rowY = (bandStart + r) * ATLAS_CELL;
       for (let c = 0; c < ATLAS_COLS; c++) {
         const px = c * ATLAS_CELL;
-        const abgr = rand() < litPct
+        const isLit = rand() < litPct;
+        const abgr = isLit
           ? litABGRs[Math.floor(rand() * litABGRs.length)]
           : offABGR;
-        // Write WS×WS pixel block directly
+        // Write WS×WS pixel block with metallic window frame (mullion)
         for (let dy = 0; dy < WS; dy++) {
           const rowOffset = (rowY + dy) * ATLAS_SIZE + px;
           for (let dx = 0; dx < WS; dx++) {
-            buf32[rowOffset + dx] = abgr;
+            const isEdge = dx === 0 || dx === WS - 1 || dy === 0 || dy === WS - 1;
+            buf32[rowOffset + dx] = isEdge ? frameABGR : abgr;
           }
         }
       }
@@ -105,8 +118,9 @@ export function createWindowAtlas(colors: BuildingColors): THREE.CanvasTexture {
   tex.flipY = false;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -156,8 +170,9 @@ function createWindowTexture(
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -542,8 +557,9 @@ export default function Building3D({ building, colors, atlasTexture, introMode, 
         emissive: WHITE,
         emissiveMap: tex,
         emissiveIntensity: emIntensity,
-        roughness: 0.85,
-        metalness: 0,
+        roughness: 0.25,
+        metalness: 0.55,
+        envMapIntensity: 1.8,
       });
     // Reuse material instances for opposite faces (5 allocs -> 3)
     const side = make(textures.side);

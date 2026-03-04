@@ -1,6 +1,132 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
+// ─── Demo Data Generator ────────────────────────────────────
+// Produces synthetic developers so the city renders even with an empty DB.
+function generateDemoDevs(count = 120) {
+  const LANGUAGES = [
+    "TypeScript", "JavaScript", "Python", "Rust", "Go", "Java",
+    "C++", "Ruby", "Swift", "Kotlin", "PHP", "C#", "Dart", "Shell",
+    "Elixir", "Scala", "Haskell", "Lua", "R", "Julia",
+  ];
+  const NAMES = [
+    "Ada Lovelace", "Linus Torvalds", "Grace Hopper", "Alan Turing",
+    "Margaret Hamilton", "Dennis Ritchie", "Guido van Rossum", "Brendan Eich",
+    "James Gosling", "Bjarne Stroustrup", "Rob Pike", "Ken Thompson",
+    "Tim Berners-Lee", "Barbara Liskov", "Vint Cerf", "Donald Knuth",
+    "John Carmack", "Fabrice Bellard", "Anders Hejlsberg", "Yukihiro Matsumoto",
+    "Ryan Dahl", "Evan You", "Dan Abramov", "Rich Harris", "Theo Browne",
+    "TJ Holowaychuk", "Sindre Sorhus", "Guillermo Rauch", "Sebastian McKenzie",
+    "Matteo Collina", "Antirez", "Mitchell Hashimoto", "Solomon Hykes",
+    "Kelsey Hightower", "Jessica Kerr", "Sarah Drasner", "Addy Osmani",
+    "Wes Bos", "Kent C. Dodds", "Jason Miller", "Tanner Linsley",
+    "Lee Robinson", "Vercel Bot", "Anthony Fu", "Patak Dev",
+    "Devon Govett", "Mark Erikson", "Brandon Roberts", "Nadia Eghbal",
+    "Cassidy Williams", "Scott Hanselman", "David Heinemeier Hansson",
+    "Taylor Otwell", "Jose Valim", "Chris Lattner", "Jordan Walke",
+    "Sebastian Markbage", "Andrew Clark", "Brian Vaughn", "Luna Ruan",
+    "Dominik Dorfmeister", "Tanner Linsley", "Kent C Dodds", "Josh Comeau",
+    "Fireship Jeff", "Primeagen", "TheoB", "Ben Awad", "Traversy Media",
+    "Caleb Curry", "CodeBullet", "Tsoding", "George Hotz", "Lex Fridman",
+    "Andrej Karpathy", "Pieter Levels", "Marc Lou", "Danny Postma",
+    "Tony Dinh", "Dax Raad", "T3 Stack Dev", "Next.js Wizard",
+    "SSR Mastermind", "API Architect", "Cloud Native", "DevOps Hero",
+    "ML Engineer", "Data Scientist", "Security Expert", "Game Dev Pro",
+    "React Native Lead", "Flutter Master", "iOS Craftsman", "Android Builder",
+    "Rust Evangelist", "Go Guru", "Python Maestro", "Java Champion",
+    "C++ Wizard", "Ruby Artisan", "Elixir Alchemist", "Scala Spark",
+    "Haskell Purist", "Lua Scripter", "R Analyst", "Julia Scientist",
+    "GraphQL Pioneer", "gRPC Expert", "WebSocket Ninja", "Kafka Stream",
+    "Redis Guru", "Postgres Pro", "MongoDB Master", "Docker Captain",
+    "K8s Navigator", "Terraform Architect", "Ansible Playbook",
+    "GitHub Actions", "CI/CD Pipeline", "Test Automation", "QA Engineer",
+    "UX Researcher", "Design System", "A11y Advocate", "Perf Optimizer",
+  ];
+
+  function seededRand(seed: number) {
+    let s = seed;
+    return () => {
+      s = (s * 16807 + 0) % 2147483647;
+      return s / 2147483647;
+    };
+  }
+
+  const devs = [];
+  for (let i = 0; i < count; i++) {
+    const rand = seededRand(i * 7919 + 42);
+    const tier = i < 5 ? "legendary" : i < 20 ? "high" : i < 60 ? "mid" : "low";
+    const contribBase =
+      tier === "legendary" ? 8000 + rand() * 12000 :
+      tier === "high"      ? 2000 + rand() * 6000 :
+      tier === "mid"       ? 400 + rand() * 2000 :
+                              50 + rand() * 400;
+    const contributions = Math.round(contribBase);
+    const totalStars =
+      tier === "legendary" ? Math.round(50000 + rand() * 150000) :
+      tier === "high"      ? Math.round(5000 + rand() * 45000) :
+      tier === "mid"       ? Math.round(100 + rand() * 5000) :
+                              Math.round(rand() * 100);
+    const publicRepos =
+      tier === "legendary" ? Math.round(80 + rand() * 120) :
+      tier === "high"      ? Math.round(40 + rand() * 80) :
+      tier === "mid"       ? Math.round(10 + rand() * 40) :
+                              Math.round(1 + rand() * 15);
+    const nameIndex = i < NAMES.length ? i : Math.floor(rand() * NAMES.length);
+    const login = NAMES[nameIndex].toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-");
+    const lang = LANGUAGES[Math.floor(rand() * LANGUAGES.length)];
+    const followers = Math.round(
+      tier === "legendary" ? 10000 + rand() * 90000 :
+      tier === "high"      ? 1000 + rand() * 9000 :
+      tier === "mid"       ? 50 + rand() * 1000 :
+                              rand() * 50
+    );
+    const years = Math.max(1, Math.round(2 + rand() * 12));
+    const contributionYears = Array.from({ length: years }, (_, y) => 2024 - y);
+
+    devs.push({
+      id: i + 1,
+      github_login: login,
+      name: NAMES[nameIndex],
+      avatar_url: `https://api.dicebear.com/7.x/identicon/svg?seed=${login}`,
+      contributions,
+      total_stars: totalStars,
+      public_repos: publicRepos,
+      primary_language: lang,
+      rank: i + 1,
+      claimed: rand() > 0.7,
+      kudos_count: Math.round(rand() * 200),
+      visit_count: Math.round(rand() * 5000),
+      contributions_total: Math.round(contributions * (1.5 + rand() * 3)),
+      contribution_years: contributionYears,
+      total_prs: Math.round(contributions * 0.3 * rand()),
+      total_reviews: Math.round(contributions * 0.15 * rand()),
+      repos_contributed_to: Math.round(publicRepos * 0.4 * rand()),
+      followers,
+      following: Math.round(followers * (0.1 + rand() * 0.5)),
+      organizations_count: Math.round(rand() * 8),
+      account_created_at: new Date(Date.now() - years * 365.25 * 24 * 60 * 60 * 1000).toISOString(),
+      current_streak: Math.round(rand() * 200),
+      active_days_last_year: Math.round(50 + rand() * 300),
+      language_diversity: Math.round(1 + rand() * 12),
+      app_streak: Math.round(rand() * 30),
+      rabbit_completed: rand() > 0.9,
+      district: null,
+      district_chosen: false,
+      owned_items: [] as string[],
+      custom_color: null as string | null,
+      billboard_images: [] as string[],
+      achievements: [] as string[],
+      loadout: null,
+      active_raid_tag: null,
+      raid_xp: 0,
+      current_week_contributions: Math.round(rand() * 80),
+      current_week_kudos_given: 0,
+      current_week_kudos_received: 0,
+    });
+  }
+  return devs;
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const from = Math.max(0, parseInt(searchParams.get("from") ?? "0", 10));
@@ -27,13 +153,16 @@ export async function GET(request: Request) {
   const devs = (devsResult.data ?? []) as Record<string, any>[];
   const devIds = devs.map((d: Record<string, any>) => d.id);
 
+  // Fallback: return demo data when DB is empty so the city renders
   if (devIds.length === 0) {
+    const demoDevs = generateDemoDevs(120);
     return NextResponse.json(
       {
-        developers: [],
-        stats: statsResult.data ?? { total_developers: 0, total_contributions: 0 },
+        developers: demoDevs,
+        stats: { total_developers: demoDevs.length, total_contributions: demoDevs.reduce((s, d) => s + d.contributions, 0) },
+        demo: true,
       },
-      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } }
+      { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
     );
   }
 

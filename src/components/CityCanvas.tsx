@@ -771,10 +771,10 @@ function AirplaneFlight({ onExit, onHud, onPause, pauseSignal = 0, hasOverlay = 
     if (posRef) posRef.current.copy(pos.current);
 
     const targetBank = -turnInput * MAX_BANK;
-    bank.current += (targetBank - bank.current) * 5 * dt;
+    bank.current += (targetBank - bank.current) * Math.min(1, 3.5 * dt);
 
     const targetPitch = altInput * MAX_PITCH;
-    pitch.current += (targetPitch - pitch.current) * 6 * dt;
+    pitch.current += (targetPitch - pitch.current) * Math.min(1, 4.0 * dt);
 
     if (ref.current) {
       ref.current.visible = true;
@@ -782,18 +782,20 @@ function AirplaneFlight({ onExit, onHud, onPause, pauseSignal = 0, hasOverlay = 
       ref.current.rotation.set(pitch.current, yaw.current, bank.current, "YXZ");
     }
 
-    const camDist = 35 + flySpeed.current * 0.2;
-    _camOffset.set(0, 15, camDist).applyAxisAngle(_yAxis, yaw.current);
+    const camDist = 40 + flySpeed.current * 0.22;
+    _camOffset.set(0, 18, camDist).applyAxisAngle(_yAxis, yaw.current);
     _idealCamPos.copy(pos.current).add(_camOffset);
 
-    _idealLook.copy(pos.current).addScaledVector(_fwd, 5).y += 2;
+    _idealLook.copy(pos.current).addScaledVector(_fwd, 12).y += 3;
 
-    const lerpXZ = 2.0 * dt;
-    const lerpY = 1.8 * dt;
-    camPos.current.x += (_idealCamPos.x - camPos.current.x) * lerpXZ;
-    camPos.current.z += (_idealCamPos.z - camPos.current.z) * lerpXZ;
-    camPos.current.y += (_idealCamPos.y - camPos.current.y) * lerpY;
-    camLook.current.lerp(_idealLook, 4.0 * dt);
+    // Frame-rate-independent exponential smoothing (consistent across 30-144fps)
+    const smoothXZ = 1 - Math.exp(-3.5 * dt);
+    const smoothY = 1 - Math.exp(-2.8 * dt);
+    const smoothLook = 1 - Math.exp(-6.0 * dt);
+    camPos.current.x += (_idealCamPos.x - camPos.current.x) * smoothXZ;
+    camPos.current.z += (_idealCamPos.z - camPos.current.z) * smoothXZ;
+    camPos.current.y += (_idealCamPos.y - camPos.current.y) * smoothY;
+    camLook.current.lerp(_idealLook, smoothLook);
 
     // Apply transition blend if coming back from free-cam
     if (wasJustUnpaused.current && transitionProgress.current < 1) {
@@ -1083,7 +1085,7 @@ function Ground({ color, grid1, grid2 }: { color: string; grid1: string; grid2: 
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1, 0]}>
         <planeGeometry args={[20000, 20000]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.15} roughness={0.95} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.06} roughness={0.7} metalness={0.2} envMapIntensity={0.4} />
       </mesh>
       <gridHelper args={[4000, 200, grid1, grid2]} position={[0, -0.5, 0]} />
     </group>
@@ -1910,7 +1912,7 @@ export default function CityCanvas({ buildings, plazas, decorations, river, brid
     <Canvas
       camera={{ position: [400, 450, 600], fov: 55, near: 0.5, far: 4000 }}
       dpr={dpr}
-      gl={{ antialias: false, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.3 }}
+      gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
       style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh" }}
     >
       {showPerf && <Stats />}
@@ -2031,9 +2033,9 @@ export default function CityCanvas({ buildings, plazas, decorations, river, brid
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={1}
-            luminanceSmoothing={0.3}
-            intensity={1.2}
+            luminanceThreshold={0.85}
+            luminanceSmoothing={0.15}
+            intensity={0.7}
           />
         </EffectComposer>
       )}

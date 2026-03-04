@@ -165,7 +165,7 @@ const ERROR_MESSAGES: Record<string, { primary: (u: string) => string; secondary
   },
   "org": {
     primary: (u) => `"@${u}" is an organization, not a person`,
-    secondary: "Git City is for individual profiles. Try searching for one of its contributors by their personal username.",
+    secondary: "GitVerse is for individual profiles. Try searching for one of its contributors by their personal username.",
   },
   "no-activity": {
     primary: (u) => `"@${u}" has no public activity yet`,
@@ -1167,7 +1167,7 @@ function HomeContent() {
   // Phase 0: "Somewhere in the internet..."   0.8s → fade out ~3.8s
   // Phase 1: "Developers became buildings"    4.2s → fade out ~7.2s
   // Phase 2: "And commits became floors"      7.6s → fade out ~10.6s
-  // Phase 3: "Welcome to Git City"            11.0s → confetti + hold until end
+  // Phase 3: "Welcome to GitVerse"            11.0s → confetti + hold until end
   const INTRO_TEXT_SCHEDULE = [800, 4200, 7600, 11000];
   const [introConfetti, setIntroConfetti] = useState(false);
 
@@ -1182,7 +1182,7 @@ function HomeContent() {
     for (let i = 0; i < INTRO_TEXT_SCHEDULE.length; i++) {
       timers.push(setTimeout(() => setIntroPhase(i), INTRO_TEXT_SCHEDULE[i]));
     }
-    // Confetti shortly after "Welcome to Git City"
+    // Confetti shortly after "Welcome to GitVerse"
     timers.push(setTimeout(() => setIntroConfetti(true), INTRO_TEXT_SCHEDULE[3] + 500));
 
     return () => timers.forEach(clearTimeout);
@@ -1807,7 +1807,7 @@ if (claimingGift) return;
               </p>
             ))}
 
-            {/* Welcome to Git City (phase 3) */}
+            {/* Welcome to GitVerse (phase 3) */}
             <div
               className="absolute flex flex-col items-center gap-1"
               style={{
@@ -1821,7 +1821,7 @@ if (claimingGift) return;
                 style={{ fontSize: "clamp(1.2rem, 5vw, 2.8rem)" }}
               >
                 Welcome to{" "}
-                <span style={{ color: theme.accent }}>Git City</span>
+                <span style={{ color: theme.accent }}>GitVerse</span>
               </p>
             </div>
           </div>
@@ -3160,7 +3160,7 @@ if (claimingGift) return;
               <div className="px-4 pt-3 pb-1 flex gap-2">
                 <a
                   href={`https://x.com/intent/tweet?text=${encodeURIComponent(
-                    `I just compared my building with ${comparePair[1].login}'s in Git City. It wasn't even close. What's yours?`
+                    `I just compared my building with ${comparePair[1].login}'s in GitVerse. It wasn't even close. What's yours?`
                   )}&url=${encodeURIComponent(
                     `${typeof window !== "undefined" ? window.location.origin : ""}/compare/${comparePair[0].login}/${comparePair[1].login}`
                   )}`}
@@ -3213,7 +3213,7 @@ if (claimingGift) return;
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    a.download = `gitcity-${comparePair[0].login}-vs-${comparePair[1].login}.png`;
+                    a.download = `gitverse-${comparePair[0].login}-vs-${comparePair[1].login}.png`;
                     document.body.appendChild(a);
                     a.click();
                     a.remove();
@@ -3231,7 +3231,7 @@ if (claimingGift) return;
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
                     a.href = url;
-                    a.download = `gitcity-${comparePair[0].login}-vs-${comparePair[1].login}-stories.png`;
+                    a.download = `gitverse-${comparePair[0].login}-vs-${comparePair[1].login}-stories.png`;
                     document.body.appendChild(a);
                     a.click();
                     a.remove();
@@ -3472,7 +3472,7 @@ if (claimingGift) return;
             <span className="text-cream">{theme.name}</span>
             <span className="text-dim">{themeIndex + 1}/{THEMES.length}</span>
           </button>
-          <div id="gc-radio-slot" />
+          <div id="gc-radio-slot" suppressHydrationWarning />
           <button
             onClick={replayIntro}
             className="btn-press flex items-center gap-1 border-[3px] border-border bg-bg/70 px-2 py-1 text-[10px] backdrop-blur-sm transition-colors hover:border-border-light"

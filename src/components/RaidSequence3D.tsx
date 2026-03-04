@@ -48,68 +48,187 @@ function AirplaneMesh() {
 
   return (
     <group>
-      {/* Fuselage */}
+      {/* ── Fuselage (multi-section for realistic taper) ── */}
+      {/* Main cabin */}
       <mesh>
-        <boxGeometry args={[1.2, 0.9, 5]} />
-        <meshStandardMaterial color="#e0e0e0" emissive="#aaa" emissiveIntensity={0.4} />
+        <boxGeometry args={[1.4, 1.1, 4.5]} />
+        <meshStandardMaterial color="#e8e8e8" metalness={0.35} roughness={0.45} emissive="#aaa" emissiveIntensity={0.25} />
       </mesh>
-      {/* Nose taper */}
-      <mesh position={[0, 0, -3]}>
-        <boxGeometry args={[0.8, 0.6, 1.2]} />
-        <meshStandardMaterial color="#ccc" emissive="#999" emissiveIntensity={0.3} />
+      {/* Upper fuselage ridge for rounded look */}
+      <mesh position={[0, 0.55, 0]}>
+        <boxGeometry args={[1.0, 0.15, 4.2]} />
+        <meshStandardMaterial color="#f0f0f0" metalness={0.3} roughness={0.5} emissive="#bbb" emissiveIntensity={0.2} />
       </mesh>
-      {/* Nose tip */}
+      {/* Belly panel */}
+      <mesh position={[0, -0.55, 0]}>
+        <boxGeometry args={[1.1, 0.1, 3.8]} />
+        <meshStandardMaterial color="#c0c0c0" metalness={0.4} roughness={0.5} emissive="#888" emissiveIntensity={0.2} />
+      </mesh>
+      {/* Forward fuselage taper */}
+      <mesh position={[0, 0, -2.8]}>
+        <boxGeometry args={[1.1, 0.9, 1.4]} />
+        <meshStandardMaterial color="#ddd" metalness={0.35} roughness={0.45} emissive="#999" emissiveIntensity={0.25} />
+      </mesh>
+      {/* Nose cone */}
       <mesh position={[0, 0, -3.7]}>
-        <boxGeometry args={[0.5, 0.4, 0.5]} />
-        <meshStandardMaterial color="#bbb" emissive="#888" emissiveIntensity={0.3} />
+        <boxGeometry args={[0.7, 0.6, 0.6]} />
+        <meshStandardMaterial color="#ccc" metalness={0.4} roughness={0.4} emissive="#888" emissiveIntensity={0.2} />
       </mesh>
-      {/* Cockpit glass */}
-      <mesh position={[0, 0.55, -1.2]}>
-        <boxGeometry args={[0.7, 0.35, 1]} />
-        <meshStandardMaterial color="#3399dd" emissive="#2277bb" emissiveIntensity={0.8} />
+      {/* Nose tip spinner */}
+      <mesh position={[0, 0, -4.1]}>
+        <boxGeometry args={[0.35, 0.35, 0.25]} />
+        <meshStandardMaterial color="#888" metalness={0.6} roughness={0.3} emissive="#666" emissiveIntensity={0.3} />
       </mesh>
-      {/* Main wings */}
-      <mesh position={[0, -0.1, 0]}>
-        <boxGeometry args={[8, 0.12, 2]} />
-        <meshStandardMaterial color="#d8d8d8" emissive="#999" emissiveIntensity={0.3} />
+
+      {/* ── Cockpit glass (layered for depth) ── */}
+      <mesh position={[0, 0.5, -1.6]}>
+        <boxGeometry args={[0.85, 0.4, 1.4]} />
+        <meshStandardMaterial color="#1a7abf" metalness={0.1} roughness={0.15} emissive="#1a7abf" emissiveIntensity={0.9} />
       </mesh>
-      {/* Wing tips */}
-      <mesh position={[-4.2, 0.15, 0.3]}>
-        <boxGeometry args={[0.6, 0.5, 0.8]} />
+      {/* Cockpit frame */}
+      <mesh position={[0, 0.52, -1.6]}>
+        <boxGeometry args={[0.9, 0.08, 1.45]} />
+        <meshStandardMaterial color="#555" metalness={0.5} roughness={0.4} emissive="#333" emissiveIntensity={0.2} />
+      </mesh>
+      {/* Cockpit dividers */}
+      <mesh position={[0, 0.5, -1.3]}>
+        <boxGeometry args={[0.88, 0.42, 0.04]} />
+        <meshStandardMaterial color="#555" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.5, -1.9]}>
+        <boxGeometry args={[0.88, 0.42, 0.04]} />
+        <meshStandardMaterial color="#555" metalness={0.5} roughness={0.4} />
+      </mesh>
+
+      {/* ── Main wings (swept, with thickness) ── */}
+      <mesh position={[0, -0.05, 0.3]}>
+        <boxGeometry args={[9, 0.18, 2.2]} />
+        <meshStandardMaterial color="#d8d8d8" metalness={0.3} roughness={0.5} emissive="#999" emissiveIntensity={0.2} />
+      </mesh>
+      {/* Wing leading edge highlight */}
+      <mesh position={[0, 0.02, -0.65]}>
+        <boxGeometry args={[9, 0.12, 0.15]} />
+        <meshStandardMaterial color="#f0f0f0" metalness={0.4} roughness={0.35} emissive="#bbb" emissiveIntensity={0.3} />
+      </mesh>
+      {/* Flaps (trailing edge) */}
+      <mesh position={[-2.5, -0.12, 1.3]}>
+        <boxGeometry args={[3, 0.08, 0.5]} />
+        <meshStandardMaterial color="#c8c8c8" metalness={0.3} roughness={0.55} emissive="#888" emissiveIntensity={0.2} />
+      </mesh>
+      <mesh position={[2.5, -0.12, 1.3]}>
+        <boxGeometry args={[3, 0.08, 0.5]} />
+        <meshStandardMaterial color="#c8c8c8" metalness={0.3} roughness={0.55} emissive="#888" emissiveIntensity={0.2} />
+      </mesh>
+
+      {/* ── Engine nacelles (under wings) ── */}
+      {[-2.8, 2.8].map((x, i) => (
+        <group key={i} position={[x, -0.5, 0.1]}>
+          {/* Nacelle body */}
+          <mesh>
+            <boxGeometry args={[0.7, 0.6, 1.6]} />
+            <meshStandardMaterial color="#bbb" metalness={0.45} roughness={0.4} emissive="#888" emissiveIntensity={0.3} />
+          </mesh>
+          {/* Intake ring */}
+          <mesh position={[0, 0, -0.9]}>
+            <boxGeometry args={[0.75, 0.65, 0.15]} />
+            <meshStandardMaterial color="#777" metalness={0.6} roughness={0.3} emissive="#555" emissiveIntensity={0.3} />
+          </mesh>
+          {/* Engine exhaust glow */}
+          <mesh position={[0, 0, 0.9]}>
+            <boxGeometry args={[0.5, 0.45, 0.15]} />
+            <meshStandardMaterial color="#ff8844" emissive="#ff6622" emissiveIntensity={2} toneMapped={false} />
+          </mesh>
+          {/* Pylon connecting to wing */}
+          <mesh position={[0, 0.35, -0.2]}>
+            <boxGeometry args={[0.12, 0.3, 0.8]} />
+            <meshStandardMaterial color="#999" metalness={0.4} roughness={0.5} />
+          </mesh>
+          <pointLight position={[0, 0, 1.2]} color="#ff8844" intensity={2} distance={8} />
+        </group>
+      ))}
+
+      {/* ── Wing tips (nav lights) ── */}
+      <mesh position={[-4.6, 0.05, 0.6]}>
+        <boxGeometry args={[0.4, 0.35, 0.6]} />
+        <meshStandardMaterial color="#cc3333" emissive="#cc3333" emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      <mesh position={[4.6, 0.05, 0.6]}>
+        <boxGeometry args={[0.4, 0.35, 0.6]} />
+        <meshStandardMaterial color="#33cc33" emissive="#33cc33" emissiveIntensity={1.5} toneMapped={false} />
+      </mesh>
+      {/* Wing tip lights — point lights */}
+      <pointLight position={[-4.7, 0.05, 0.6]} color="#ff0000" intensity={1.5} distance={6} />
+      <pointLight position={[4.7, 0.05, 0.6]} color="#00ff00" intensity={1.5} distance={6} />
+
+      {/* ── Tail section ── */}
+      {/* Aft fuselage taper */}
+      <mesh position={[0, 0.15, 2.8]}>
+        <boxGeometry args={[1.0, 0.8, 1.2]} />
+        <meshStandardMaterial color="#ddd" metalness={0.35} roughness={0.45} emissive="#999" emissiveIntensity={0.25} />
+      </mesh>
+      {/* Vertical stabilizer */}
+      <mesh position={[0, 1.1, 2.8]}>
+        <boxGeometry args={[0.12, 1.6, 1.2]} />
+        <meshStandardMaterial color="#e0e0e0" metalness={0.3} roughness={0.5} emissive="#999" emissiveIntensity={0.25} />
+      </mesh>
+      {/* Rudder (slightly offset) */}
+      <mesh position={[0, 1.1, 3.35]}>
+        <boxGeometry args={[0.08, 1.4, 0.3]} />
         <meshStandardMaterial color="#cc4444" emissive="#993333" emissiveIntensity={0.5} />
       </mesh>
-      <mesh position={[4.2, 0.15, 0.3]}>
-        <boxGeometry args={[0.6, 0.5, 0.8]} />
-        <meshStandardMaterial color="#cc4444" emissive="#993333" emissiveIntensity={0.5} />
+      {/* Airline livery stripe on tail */}
+      <mesh position={[0.07, 1.3, 2.8]}>
+        <boxGeometry args={[0.01, 0.4, 1.0]} />
+        <meshStandardMaterial color="#2266cc" emissive="#1144aa" emissiveIntensity={0.6} />
       </mesh>
-      {/* Tail vertical stabilizer */}
-      <mesh position={[0, 0.9, 2.4]}>
-        <boxGeometry args={[0.12, 1.3, 1]} />
-        <meshStandardMaterial color="#cc4444" emissive="#993333" emissiveIntensity={0.5} />
+      {/* Horizontal stabilizers */}
+      <mesh position={[0, 0.55, 2.9]}>
+        <boxGeometry args={[3.5, 0.1, 0.9]} />
+        <meshStandardMaterial color="#d8d8d8" metalness={0.3} roughness={0.5} emissive="#999" emissiveIntensity={0.2} />
       </mesh>
-      {/* Tail horizontal stabilizers */}
-      <mesh position={[0, 0.35, 2.4]}>
-        <boxGeometry args={[3, 0.1, 0.8]} />
-        <meshStandardMaterial color="#d8d8d8" emissive="#999" emissiveIntensity={0.3} />
+      {/* Elevators */}
+      <mesh position={[0, 0.52, 3.35]}>
+        <boxGeometry args={[3.2, 0.07, 0.25]} />
+        <meshStandardMaterial color="#c8c8c8" metalness={0.3} roughness={0.55} />
       </mesh>
-      {/* Propeller hub */}
-      <mesh position={[0, 0, -4]}>
-        <boxGeometry args={[0.3, 0.3, 0.2]} />
-        <meshStandardMaterial color="#555" emissive="#333" emissiveIntensity={0.3} />
-      </mesh>
-      {/* Spinning propeller */}
-      <group ref={propRef} position={[0, 0, -4.1]}>
-        <mesh>
-          <boxGeometry args={[3, 0.25, 0.06]} />
-          <meshStandardMaterial color="#666" emissive="#555" emissiveIntensity={0.4} />
+
+      {/* ── Cabin windows (row of small blocks) ── */}
+      {Array.from({ length: 7 }).map((_, i) => (
+        <mesh key={`wl${i}`} position={[-0.71, 0.25, -1.5 + i * 0.55]}>
+          <boxGeometry args={[0.02, 0.2, 0.25]} />
+          <meshStandardMaterial color="#aaddff" emissive="#88bbdd" emissiveIntensity={0.8} />
         </mesh>
-        <mesh rotation={[0, 0, Math.PI / 2]}>
-          <boxGeometry args={[3, 0.25, 0.06]} />
-          <meshStandardMaterial color="#666" emissive="#555" emissiveIntensity={0.4} />
+      ))}
+      {Array.from({ length: 7 }).map((_, i) => (
+        <mesh key={`wr${i}`} position={[0.71, 0.25, -1.5 + i * 0.55]}>
+          <boxGeometry args={[0.02, 0.2, 0.25]} />
+          <meshStandardMaterial color="#aaddff" emissive="#88bbdd" emissiveIntensity={0.8} />
         </mesh>
-      </group>
-      {/* Engine glow */}
-      <pointLight position={[0, 0, 2.8]} color="#ff8844" intensity={3} distance={10} />
+      ))}
+
+      {/* ── Landing gear (retracted) ── */}
+      <mesh position={[0, -0.65, -1]}>
+        <boxGeometry args={[0.2, 0.2, 0.6]} />
+        <meshStandardMaterial color="#444" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[-1.2, -0.65, 0.5]}>
+        <boxGeometry args={[0.15, 0.15, 0.4]} />
+        <meshStandardMaterial color="#444" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh position={[1.2, -0.65, 0.5]}>
+        <boxGeometry args={[0.15, 0.15, 0.4]} />
+        <meshStandardMaterial color="#444" metalness={0.5} roughness={0.4} />
+      </mesh>
+
+      {/* ── Tail beacon ── */}
+      <mesh position={[0, 1.95, 2.8]}>
+        <boxGeometry args={[0.15, 0.15, 0.15]} />
+        <meshStandardMaterial color="#ff2200" emissive="#ff2200" emissiveIntensity={2} toneMapped={false} />
+      </mesh>
+      <pointLight position={[0, 2, 2.8]} color="#ff2200" intensity={1} distance={8} />
+
+      {/* ── Belly strobe ── */}
+      <pointLight position={[0, -0.8, 0]} color="#ffffff" intensity={2} distance={10} />
     </group>
   );
 }

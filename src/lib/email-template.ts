@@ -12,7 +12,7 @@ export function wrapInBaseTemplate(bodyHtml: string, unsubscribeUrl?: string): s
   <div style="max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #0a0f1e; color: #e0d8cc;">
     <!-- Header -->
     <div style="text-align: center; margin-bottom: 24px;">
-      <h1 style="margin: 0; font-size: 28px; letter-spacing: 4px; color: #c8e64a;">GIT CITY</h1>
+      <h1 style="margin: 0; font-size: 28px; letter-spacing: 4px; color: #c8e64a;">GITVERSE</h1>
     </div>
 
     <!-- Pixel divider -->

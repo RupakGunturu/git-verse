@@ -129,14 +129,14 @@ function spiralCoord(index: number): [number, number] {
 // ─── City Layout ─────────────────────────────────────────────
 
 const BLOCK_SIZE = 4;     // 4x4 buildings per city block
-const LOT_W = 38;        // lot width  (X axis) — tighter packing
-const LOT_D = 32;        // lot depth  (Z axis) — tighter packing
-const ALLEY_W = 3;       // narrow gap between buildings within a block
-const STREET_W = 12;     // street between blocks (within a district)
+const LOT_W = 32;        // lot width  (X axis) — dense packing
+const LOT_D = 28;        // lot depth  (Z axis) — dense packing
+const ALLEY_W = 1;       // minimal gap between buildings (realistic dense city)
+const STREET_W = 6;      // narrow street between blocks
 
 // Derived: total block footprint
-const BLOCK_FOOTPRINT_X = BLOCK_SIZE * LOT_W + (BLOCK_SIZE - 1) * ALLEY_W; // 4*38 + 3*3 = 161
-const BLOCK_FOOTPRINT_Z = BLOCK_SIZE * LOT_D + (BLOCK_SIZE - 1) * ALLEY_W; // 4*32 + 3*3 = 137
+const BLOCK_FOOTPRINT_X = BLOCK_SIZE * LOT_W + (BLOCK_SIZE - 1) * ALLEY_W; // 4*32 + 3*1 = 131
+const BLOCK_FOOTPRINT_Z = BLOCK_SIZE * LOT_D + (BLOCK_SIZE - 1) * ALLEY_W; // 4*28 + 3*1 = 115
 
 const RIVER_MARGIN = 8;      // Margin on each side of the river
 
@@ -227,8 +227,8 @@ function calcWidthV2(dev: DeveloperRecord): number {
     Math.pow(langNorm, 0.6) * 0.30 +
     Math.pow(topStarNorm, 0.4) * 0.20;
 
-  const jitter = (seededRandom(hashStr(dev.github_login)) - 0.5) * 4;
-  return Math.round(14 + score * 24 + jitter);
+  const jitter = (seededRandom(hashStr(dev.github_login)) - 0.5) * 3;
+  return Math.round(Math.min(31, 22 + score * 10 + jitter));
 }
 
 function calcDepthV2(dev: DeveloperRecord): number {
@@ -245,8 +245,8 @@ function calcDepthV2(dev: DeveloperRecord): number {
     Math.pow(prNorm, 0.5) * 0.20 +
     Math.pow(ratioNorm, 0.5) * 0.15;
 
-  const jitter = (seededRandom(hashStr(dev.github_login) + 99) - 0.5) * 4;
-  return Math.round(12 + score * 20 + jitter);
+  const jitter = (seededRandom(hashStr(dev.github_login) + 99) - 0.5) * 3;
+  return Math.round(Math.min(27, 20 + score * 8 + jitter));
 }
 
 function calcLitPercentageV2(dev: DeveloperRecord): number {
@@ -369,6 +369,17 @@ export function generateCityLayout(devs: DeveloperRecord[]): {
   bridges: CityBridge[];
   districtZones: DistrictZone[];
 } {
+  // Deduplicate developers by github_login (case-insensitive, keep first occurrence)
+  const seenLogins = new Set<string>();
+  const uniqueDevs: DeveloperRecord[] = [];
+  for (const dev of devs) {
+    const key = dev.github_login.toLowerCase();
+    if (seenLogins.has(key)) continue;
+    seenLogins.add(key);
+    uniqueDevs.push(dev);
+  }
+  devs = uniqueDevs;
+
   const buildings: CityBuilding[] = [];
   const plazas: CityPlaza[] = [];
   const decorations: CityDecoration[] = [];
@@ -483,9 +494,9 @@ export function generateCityLayout(devs: DeveloperRecord[]): {
         ({ height, composite } = calcHeight(dev.contributions, dev.total_stars, dev.public_repos, maxContrib, maxStars));
         const seed1 = hashStr(dev.github_login);
         const repoFactor = Math.min(1, dev.public_repos / 100);
-        const baseW = 14 + repoFactor * 12;
-        w = Math.round(baseW + seededRandom(seed1) * 8);
-        d = Math.round(12 + seededRandom(seed1 + 99) * 16);
+        const baseW = 20 + repoFactor * 8;
+        w = Math.round(Math.min(31, baseW + seededRandom(seed1) * 4));
+        d = Math.round(Math.min(27, 18 + seededRandom(seed1 + 99) * 10));
         litPercentage = 0.2 + composite * 0.7;
       }
 
@@ -632,8 +643,8 @@ export function generateCityLayout(devs: DeveloperRecord[]): {
       if (blockCZ > RIVER_Z_THRESHOLD) blockCZ += RIVER_PUSH;
 
       const jitterSeed = globalBlockSeed * 10000;
-      blockCX += (seededRandom(jitterSeed) - 0.5) * 6;
-      blockCZ += (seededRandom(jitterSeed + 7777) - 0.5) * 6;
+      blockCX += (seededRandom(jitterSeed) - 0.5) * 3;
+      blockCZ += (seededRandom(jitterSeed + 7777) - 0.5) * 3;
 
       const blockDevs = clusterDevs.slice(devIdx, devIdx + LOTS_PER_BLOCK);
       placeBlockContent(blockCX, blockCZ, blockDevs, globalBlockSeed);

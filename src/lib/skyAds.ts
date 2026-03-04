@@ -55,7 +55,7 @@ export function buildAdLink(ad: SkyAd): string | undefined {
   if (ad.link.startsWith("mailto:")) return ad.link;
   try {
     const url = new URL(ad.link);
-    url.searchParams.set("utm_source", "gitcity");
+    url.searchParams.set("utm_source", "gitverse");
     url.searchParams.set("utm_medium", "sky_ad");
     url.searchParams.set("utm_campaign", ad.id);
     url.searchParams.set("utm_content", ad.vehicle);
@@ -87,9 +87,9 @@ export function trackAdEvents(adId: string, eventTypes: ("impression" | "click" 
 
 export const DEFAULT_SKY_ADS: SkyAd[] = [
   {
-    id: "gitcity",
-    text: "THEGITCITY.COM ★ YOUR CODE, YOUR CITY ★ THEGITCITY.COM",
-    brand: "Git City",
+    id: "gitverse",
+    text: "GITVERSE.DEV ★ YOUR CODE, YOUR CITY ★ GITVERSE.DEV",
+    brand: "GitVerse",
     description: "A city built from GitHub contributions. Search your username and find your building among thousands of developers.",
     color: "#f8d880",
     bgColor: "#1a1018",
@@ -101,7 +101,7 @@ export const DEFAULT_SKY_ADS: SkyAd[] = [
     id: "advertise",
     text: "ADD YOUR AD HERE",
     brand: "Sky Ads",
-    description: "Want your brand flying over Git City? Planes, blimps, your colors. Get in touch!",
+    description: "Want your brand flying over GitVerse? Planes, blimps, your colors. Get in touch!",
     color: "#f8d880",
     bgColor: "#1a1018",
     link: "https://thegitcity.com/advertise",

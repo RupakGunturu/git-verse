@@ -23,24 +23,32 @@ const vertexShader = /* glsl */ `
 
   varying vec2 vUv;
   varying vec3 vNormal;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
   varying vec4 vUvFront;
   varying vec4 vUvSide;
   varying vec3 vViewPos;
   varying float vInstanceId;
   varying vec4 vTint;
+  varying float vHeightRatio;
 
   void main() {
     vUv = uv;
     vNormal = normalize(mat3(instanceMatrix) * normal);
+    vWorldNormal = normalize((modelMatrix * vec4(mat3(instanceMatrix) * normal, 0.0)).xyz);
     vUvFront = aUvFront;
     vUvSide = aUvSide;
     vTint = aTint;
+    vHeightRatio = position.y + 0.5;
 
     // Rise animation: modulate Y position by aRise (0 = underground, 1 = full height)
     vec3 localPos = position;
     localPos.y = localPos.y * aRise + (aRise - 1.0) * 0.5;
 
-    vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(localPos, 1.0);
+    vec4 worldPos = modelMatrix * instanceMatrix * vec4(localPos, 1.0);
+    vWorldPos = worldPos.xyz;
+
+    vec4 mvPos = viewMatrix * worldPos;
     vViewPos = mvPos.xyz;
     vInstanceId = float(gl_InstanceID);
 
@@ -59,76 +67,190 @@ const fragmentShader = /* glsl */ `
   uniform float uFocusedIdB;
   uniform float uDimOpacity;
   uniform float uDimEmissive;
+  uniform float uTime;
+  uniform vec3 uSunDirection;
 
   varying vec2 vUv;
   varying vec3 vNormal;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
   varying vec4 vUvFront;
   varying vec4 vUvSide;
   varying vec3 vViewPos;
   varying float vInstanceId;
   varying vec4 vTint;
+  varying float vHeightRatio;
+
+  const float PI = 3.14159265359;
+
+  // ─── PBR: GGX Normal Distribution ───
+  float distributionGGX(vec3 N, vec3 H, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float NdotH = max(dot(N, H), 0.0);
+    float NdotH2 = NdotH * NdotH;
+    float denom = NdotH2 * (a2 - 1.0) + 1.0;
+    return a2 / (PI * denom * denom + 0.0001);
+  }
+
+  // ─── PBR: Smith Geometry ───
+  float geometrySmith(float NdotV, float NdotL, float roughness) {
+    float r = roughness + 1.0;
+    float k = (r * r) / 8.0;
+    float ggx1 = NdotV / (NdotV * (1.0 - k) + k);
+    float ggx2 = NdotL / (NdotL * (1.0 - k) + k);
+    return ggx1 * ggx2;
+  }
+
+  // ─── PBR: Schlick Fresnel ───
+  vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+  }
+
+  // ─── Procedural Cityscape Environment Reflection ───
+  vec3 envReflection(vec3 dir) {
+    float y = dir.y;
+    vec3 groundRef = uFogColor * 0.35;
+    vec3 skyLow = uFogColor * 0.55 + vec3(0.02, 0.04, 0.06);
+    vec3 skyHigh = uFogColor * 0.18 + vec3(0.03, 0.06, 0.10);
+    vec3 sky = mix(skyLow, skyHigh, smoothstep(0.0, 0.5, y));
+    // Bright horizon band simulating distant buildings/sky
+    vec3 horizonGlow = vec3(0.14, 0.12, 0.10) * exp(-6.0 * y * y);
+    // Subtle blue-sky zenith contribution
+    vec3 zenith = vec3(0.04, 0.07, 0.15) * smoothstep(0.3, 1.0, y);
+    return mix(groundRef, sky, smoothstep(-0.1, 0.12, y)) + horizonGlow + zenith;
+  }
 
   void main() {
-    // Early discard: skip fragments fully inside fog (invisible anyway)
+    // Early discard: skip fragments fully inside fog
     float fogDepth = length(vViewPos);
     if (fogDepth > uFogFar) discard;
 
-    vec3 absN = abs(vNormal);
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+
+    vec3 absN = abs(normalize(vNormal));
     float isRoof = step(0.5, absN.y);
 
-    // Choose UV params based on face normal:
-    // Front/back faces (normal along Z) use aUvFront
-    // Left/right faces (normal along X) use aUvSide
+    // UV params: front/back vs side faces
     bool isFrontBack = absN.z > absN.x;
     vec4 uvParams = isFrontBack ? vUvFront : vUvSide;
-
     vec2 atlasUv = uvParams.xy + vUv * uvParams.zw;
-    vec3 wallColor = texture2D(uAtlas, atlasUv).rgb;
+    vec3 wallSample = texture2D(uAtlas, atlasUv).rgb;
 
-    // Custom color tint: blend custom color with theme face color at 50%
-    // vTint.a > 0.5 means this building has a custom color
+    // ─── Window Detection (luminance-based) ───
+    float wallLum = dot(wallSample, vec3(0.299, 0.587, 0.114));
+    float faceLum = dot(uFaceColor, vec3(0.299, 0.587, 0.114));
+    float isWindow = smoothstep(0.02, 0.10, wallLum - faceLum) * (1.0 - isRoof);
+
+    // ─── Glass Tint: cool blue-green tint on windows (Canary Wharf style) ───
+    vec3 glassTint = vec3(0.45, 0.68, 0.82);
+    wallSample = mix(wallSample, wallSample * glassTint, isWindow * 0.55);
+
+    // Custom color tint
     if (vTint.a > 0.5) {
-      // Detect face pixels (background between windows) vs window pixels
-      // Face pixels are close to uFaceColor, windows are brighter
-      float isFacePixel = step(length(wallColor - uFaceColor), 0.08);
+      float isFacePixel = step(length(wallSample - uFaceColor), 0.08);
       vec3 blendedTint = mix(uFaceColor, vTint.rgb, 0.5);
-      wallColor = mix(wallColor, blendedTint, isFacePixel);
+      wallSample = mix(wallSample, blendedTint, isFacePixel);
     }
 
-    // Emissive glow for lit windows
-    vec3 emissive = wallColor * 1.8;
-    vec3 wallFinal = wallColor * 0.3 + emissive;
+    // ─── Architectural Panel Grooves (curtain-wall mullions) ───
+    float floors = max(1.0, uvParams.w * 256.0);
+    float windowsPerRow = max(1.0, uvParams.z * 256.0);
+    float floorUV = fract(vUv.y * floors);
+    float floorEdge = smoothstep(0.0, 0.018, floorUV) * smoothstep(0.0, 0.018, 1.0 - floorUV);
+    float panelCount = max(1.0, floor(windowsPerRow / 3.0 + 0.5));
+    float panelUV = fract(vUv.x * panelCount);
+    float panelEdge = smoothstep(0.0, 0.015, panelUV) * smoothstep(0.0, 0.015, 1.0 - panelUV);
+    float grooveDarken = floorEdge * panelEdge;
+    // Prominent mullion grid lines (realistic curtain-wall framing)
+    float mullionH = 1.0 - smoothstep(0.0, 0.012, abs(floorUV - 0.5) - 0.485);
+    float mullionV = 1.0 - smoothstep(0.0, 0.012, abs(panelUV - 0.5) - 0.485);
+    float mullion = max(mullionH, mullionV) * isWindow * 0.35;
+    grooveDarken *= (1.0 - mullion);
 
-    // Roof: solid color with emissive
-    vec3 roofFinal = uRoofColor * 1.8;
+    // ─── Material Properties ───
+    vec3 baseColor;
+    float roughness;
+    float metalness;
 
-    vec3 color = mix(wallFinal, roofFinal, isRoof);
+    if (isRoof > 0.5) {
+      baseColor = uRoofColor * 0.9;
+      roughness = 0.65;
+      metalness = 0.1;
+    } else {
+      baseColor = wallSample;
+      roughness = mix(0.75, 0.04, isWindow);
+      metalness = mix(0.0, 0.72, isWindow);
+      baseColor *= mix(grooveDarken, 1.0, isWindow * 0.65);
+    }
 
-    // Simple directional light
-    vec3 lightDir = normalize(vec3(0.3, 1.0, 0.5));
-    float diffuse = max(dot(vNormal, lightDir), 0.0) * 0.3 + 0.7;
-    color *= diffuse;
+    // ─── PBR Direct Lighting (Cook-Torrance) ───
+    vec3 L = normalize(uSunDirection);
+    vec3 H = normalize(V + L);
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 0.001);
+    float HdotV = max(dot(H, V), 0.0);
 
-    // Focus/dim: keep focused building at full opacity, dim others
+    vec3 F0 = mix(vec3(0.04), baseColor, metalness);
+    vec3 F = fresnelSchlick(HdotV, F0);
+    float D = distributionGGX(N, H, roughness);
+    float G = geometrySmith(NdotV, NdotL, roughness);
+    vec3 specular = (D * G * F) / (4.0 * NdotV * NdotL + 0.001);
+    vec3 kD = (vec3(1.0) - F) * (1.0 - metalness);
+    vec3 diffuse = kD * baseColor / PI;
+    vec3 directLight = (diffuse + specular) * vec3(1.0) * 2.8 * NdotL;
+
+    // ─── Ambient + Hemisphere ───
+    float hemiFactor = dot(N, vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5;
+    vec3 ambient = baseColor * uFogColor * 0.7 * (0.55 + 0.45 * hemiFactor);
+
+    // ─── Environment Reflections (Fresnel-weighted, glass-dominant) ───
+    vec3 reflectDir = reflect(-V, N);
+    vec3 envColor = envReflection(reflectDir);
+    float fresnelEnv = pow(1.0 - NdotV, 2.5);
+    float envStrength = mix(0.06, 0.92, isWindow);
+    vec3 envContribution = envColor * envStrength * (fresnelEnv * 0.5 + 0.5);
+    // Extra glass reflective sheen at grazing angles (strong curtain-wall look)
+    envContribution += envColor * isWindow * fresnelEnv * 0.4;
+
+    // ─── Window Emissive Glow (animated) ───
+    float flicker = 0.93 + 0.07 * sin(uTime * 0.6 + vInstanceId * 2.1);
+    float flicker2 = 0.96 + 0.04 * sin(uTime * 1.1 + vInstanceId * 0.9 + 2.5);
+    vec3 windowGlow = wallSample * 2.2 * isWindow * flicker * flicker2;
+
+    // ─── Combine ───
+    vec3 color = directLight + ambient + envContribution + windowGlow;
+
+    // ─── Ambient Occlusion (base darkening) ───
+    float ao = smoothstep(0.0, 0.12, vHeightRatio);
+    ao = ao * 0.5 + 0.5;
+    color *= ao;
+
+    // ─── Glass Rim Light (strong curtain-wall edge highlight) ───
+    float rimLight = pow(1.0 - NdotV, 3.5) * isWindow * 0.22;
+    color += vec3(rimLight) * (uFogColor * 2.0 + vec3(0.06, 0.08, 0.12));
+
+    // ─── Roof Shading ───
+    if (isRoof > 0.5) {
+      color = uRoofColor * 0.5 + ambient * 0.6 + specular * 0.25;
+    }
+
+    // ─── Focus/Dim ───
     float isFocused = step(abs(vInstanceId - uFocusedId), 0.5)
                     + step(abs(vInstanceId - uFocusedIdB), 0.5);
     isFocused = min(isFocused, 1.0);
-
-    // When uFocusedId < 0, no dimming (no building focused)
     float hasFocus = step(0.0, uFocusedId);
-
     float dimFactor = mix(1.0, mix(uDimOpacity, 1.0, isFocused), hasFocus);
     float emissiveMult = mix(1.0, mix(uDimEmissive, 1.0, isFocused), hasFocus);
     color *= emissiveMult * dimFactor;
 
-    // Screen-door transparency: discard pixels on non-focused buildings
-    // Uses 4x4 Bayer dithering for smooth look
+    // ─── Screen-Door Dithering ───
     float isUnfocused = hasFocus * (1.0 - isFocused);
     if (isUnfocused > 0.5) {
       int x = int(mod(gl_FragCoord.x, 4.0));
       int y = int(mod(gl_FragCoord.y, 4.0));
       int idx = x + y * 4;
-      // 4x4 Bayer matrix thresholds (normalized 0-1)
       float bayer;
       if (idx == 0) bayer = 0.0;    else if (idx == 1) bayer = 0.5;
       else if (idx == 2) bayer = 0.125; else if (idx == 3) bayer = 0.625;
@@ -141,8 +263,9 @@ const fragmentShader = /* glsl */ `
       if (bayer > uDimOpacity) discard;
     }
 
-    // Linear fog (reuse fogDepth from early discard)
+    // ─── Atmospheric Fog (squared falloff) ───
     float fogFactor = smoothstep(uFogNear, uFogFar, fogDepth);
+    fogFactor = fogFactor * fogFactor;
     color = mix(color, uFogColor, fogFactor);
 
     gl_FragColor = vec4(color, 1.0);
@@ -224,6 +347,8 @@ export default memo(function InstancedBuildings({
         uFocusedIdB: { value: -1.0 },
         uDimOpacity: { value: 0.6 },
         uDimEmissive: { value: 0.5 },
+        uTime: { value: 0.0 },
+        uSunDirection: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() },
       },
       vertexShader,
       fragmentShader,
@@ -358,8 +483,9 @@ export default memo(function InstancedBuildings({
   // Sync fog uniforms (only when values actually change, e.g. theme switch)
   const lastFogNear = useRef(0);
   const lastFogFar = useRef(0);
-  useFrame(({ scene }) => {
+  useFrame(({ scene, clock }) => {
     if (!material.uniforms) return;
+    material.uniforms.uTime.value = clock.elapsedTime;
     const fog = scene.fog as THREE.Fog | null;
     if (!fog) return;
     if (fog.near !== lastFogNear.current || fog.far !== lastFogFar.current) {

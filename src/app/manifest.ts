@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Git City",
-    short_name: "Git City",
+    name: "GitVerse",
+    short_name: "GitVerse",
     description:
-      "Explore GitHub users as buildings in a 3D pixel art city. Fly through the city and discover developers.",
+      "Explore GitHub users as cinematic 3D buildings in an interactive city. Fly through the skyline and discover developers.",
     start_url: "/",
     display: "standalone",
     background_color: "#0d1117",

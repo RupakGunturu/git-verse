@@ -268,7 +268,7 @@ export default function EffectsLayer({
         const isGhostTarget = ghostLower === loginLower;
         return (
           <ActiveBuildingEffects
-            key={b.login}
+            key={`${b.login}-${idx}`}
             building={b}
             accentColor={accentColor}
             isFocused={isFocused}

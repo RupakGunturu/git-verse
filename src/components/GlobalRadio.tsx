@@ -12,12 +12,20 @@ export default function GlobalRadio() {
   // The layout hydrates (and fires effects) before Suspense-wrapped
   // page content, so a plain useEffect can portal into gc-radio-slot
   // while the page is still hydrating — causing a mismatch.
-  // Double rAF guarantees we're past all hydration passes.
+  // setTimeout(0) pushes us into a new macrotask (past synchronous hydration),
+  // then one rAF ensures the page DOM is fully committed and painted.
   useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setMounted(true));
-    });
-    return () => cancelAnimationFrame(id);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      requestAnimationFrame(() => {
+        if (!cancelled) setMounted(true);
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {

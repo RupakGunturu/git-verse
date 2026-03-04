@@ -12,23 +12,24 @@ export const metadata: Metadata = {
         ? `https://${process.env.VERCEL_URL}`
         : "http://localhost:3000")
   ),
-  title: "Git City - Your GitHub as a 3D City",
+  title: "GitVerse - Your GitHub as a 3D City",
   description:
-    "Explore GitHub users as buildings in a 3D pixel art city. Fly through the city and discover developers.",
+    "Explore GitHub users as cinematic 3D buildings in an interactive city. Fly through the skyline and discover developers.",
   keywords: [
     "github",
     "3d city",
     "developer profile",
     "contributions",
-    "pixel art",
+    "cinematic 3d",
     "open source",
     "git visualization",
+    "gitverse",
   ],
   openGraph: {
-    title: "Git City - Your GitHub as a 3D City",
+    title: "GitVerse - Your GitHub as a 3D City",
     description:
-      "Explore GitHub users as buildings in a 3D pixel art city. Fly through the city and discover developers.",
-    siteName: "Git City",
+      "Explore GitHub users as cinematic 3D buildings in an interactive city. Fly through the skyline and discover developers.",
+    siteName: "GitVerse",
     type: "website",
     locale: "en_US",
   },
@@ -53,9 +54,9 @@ const BASE_URL =
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  name: "Git City",
+  name: "GitVerse",
   description:
-    "Your GitHub profile as a 3D pixel art building in an interactive city",
+    "Your GitHub profile as a cinematic 3D building in an interactive city",
   url: BASE_URL,
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Web",
